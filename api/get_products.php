@@ -24,4 +24,5 @@ $response['data'] = $data;
 
 echo json_encode($response);
 $conn->close();
+echo "test";
 ?>
