@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Quản lý Nhà thuốc</title>
+    <style>
+        /* --- CÀI ĐẶT CHUNG --- */
+        :root {
+            --primary-color: #007bff;
+            --light-bg: #f8f9fa;
+            --border-color: #dee2e6;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            background-color: var(--light-bg);
+        }
+        .container { padding: 20px; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            background: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 12px 15px;
+            text-align: left;
+        }
+        th { background-color: #f2f2f2; }
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover { background-color: #0056b3; }
+        .btn-edit { background: #ffc107; }
+        .btn-delete { background: #dc3545; }
+        input[type="text"], input[type="number"], input[type="date"], select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            margin-bottom: 15px;
+        }
+
+        /* --- THANH ĐIỀU HƯỚNG (NAV) --- */
+        nav {
+            display: flex;
+            background: #343a40;
+            padding: 0 20px;
+        }
+        nav a {
+            color: white;
+            padding: 14px 20px;
+            text-decoration: none;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        nav a:hover { background: #495057; }
+        nav a.active { background: var(--primary-color); }
+
+        /* --- KHUNG GIAO DIỆN CHÍNH --- */
+        .ui-section { display: none; }
+        .ui-section.active { display: block; }
+
+        /* --- MODAL (POP-UP FORM) --- */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0; top: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+        }
+        .modal.active { display: flex; }
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            width: 500px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        /* --- BỐ CỤC RIÊNG --- */
+        /* GD 1: Trang chủ Dashboard */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+        .stat-card {
+            background: #fff;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .stat-card h3 { margin: 0 0 10px 0; color: #6c757d; }
+        .stat-card .value { font-size: 2.5em; font-weight: bold; }
+
+        /* GD 2: Giao diện Bán hàng (POS) */
+        .pos-layout {
+            display: flex;
+            gap: 20px;
+        }
+        .pos-main { flex: 3; }
+        .pos-sidebar {
+            flex: 2;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+    </style>
+</head>
+<body>
+    
+    <nav id="main-nav">
+        <a href="#home" class="nav-link active" onclick="showUI('ui-home', this)">🏠 Trang chủ</a>
+        <a href="#pos" class="nav-link" onclick="showUI('ui-pos', this)">🛒 Tạo đơn hàng</a>
+        <a href="#products" class="nav-link" onclick="showUI('ui-products', this)">💊 Quản lý thuốc</a>
+        <a href="#employees" class="nav-link" onclick="showUI('ui-employees', this)">👨‍💼 Quản lý nhân viên</a>
+        <a href="#orders" class="nav-link" onclick="showUI('ui-orders', this)">🧾 Xem đơn hàng</a>
+    </nav>
+
+    <div class="container">
+        <section id="ui-home" class="ui-section active">
+            <h2>Bảng điều khiển</h2>
+            <div class="dashboard-grid">
+                <div class="stat-card">
+                    <h3>Doanh thu hôm nay</h3>
+                    <div id="stat-revenue" class="value">0 đ</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Đơn hàng hôm nay</h3>
+                    <div id="stat-orders" class="value">0</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Tổng số sản phẩm</h3>
+                    <div id="stat-products" class="value">0</div>
+                </div>
+            </div>
+        </section>
+
+        <section id="ui-pos" class="ui-section">
+            <div class="pos-layout">
+                <div class="pos-main">
+                    <h2>Tìm kiếm sản phẩm</h2>
+                    <input type="text" id="pos-search" placeholder="Gõ tên thuốc hoặc mã vạch...">
+                    <table id="pos-search-results">
+                        <thead>
+                            <tr>
+                                <th>Tên thuốc</th>
+                                <th>Giá bán</th>
+                                <th>Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pos-search-tbody">
+                            </tbody>
+                    </table>
+                </div>
+                <div class="pos-sidebar">
+                    <h3>Chi tiết Đơn hàng</h3>
+                    <table id="pos-cart">
+                        <div style="margin-bottom: 15px;">
+                <label for="pos-select-nhanvien" style="display: block; margin-bottom: 5px;">Nhân viên tạo đơn:</label>
+                <select id="pos-select-nhanvien" style="width: 100%; padding: 8px;">
+                    <option value="">-- Đang tải nhân viên... --</option>
+                    </select>
+            </div>
+                        <thead>
+                            <tr>
+                                <th>Tên SP</th>
+                                <th>SL</th>
+                                <th>Giá</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pos-cart-tbody">
+                            </tbody>
+                    </table>
+                    <hr>
+                    <h3 style="text-align: right;">Tổng cộng: <span id="pos-total">0</span> đ</h3>
+                    <button style="width: 100%;" onclick="submitOrder()">✅ Hoàn tất đơn hàng</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="ui-products" class="ui-section">
+            <h2>Quản lý thuốc</h2>
+            <button onclick="openProductModal(null)">+ Thêm thuốc mới</button>
+            <table id="products-table">
+                <thead>
+                    <tr>
+                        <th>Mã SP</th>
+                        <th>Tên thuốc</th>
+                        <th>Danh mục</th>
+                        <th>Giá bán</th>
+                        <th>Hành động</th>
+                    </tr>
+                </thead>
+                <tbody id="products-tbody">
+                    </tbody>
+            </table>
+        </section>
+
+        <section id="ui-employees" class="ui-section">
+            <h2>Quản lý nhân viên</h2>
+            <button onclick="openEmployeeModal(null)">+ Thêm nhân viên mới</button>
+            <table id="employees-table">
+                <thead>
+                    <tr>
+                        <th>Mã NV</th>
+                        <th>Họ tên</th>
+                        <th>Giới tính</th>
+                        <th>Ngày sinh</th>
+                        <th>Ngày vào làm</th>
+                        <th>Hành động</th>
+                    </tr>
+                </thead>
+                <tbody id="employees-tbody">
+                    </tbody>
+            </table>
+        </section>
+
+        <section id="ui-orders" class="ui-section">
+            <h2>Lịch sử đơn hàng đã bán</h2>
+            <table id="orders-table">
+                <thead>
+                    <tr>
+                        <th>Số ĐH</th>
+                        <th>Ngày tạo</th>
+                        <th>Nhân viên</th>
+                        <th>Tổng tiền</th>
+                    </tr>
+                </thead>
+                <tbody id="orders-tbody">
+                    </tbody>
+            </table>
+        </section>
+    </div>
+
+
+    <div id="employee-modal" class="modal">
+        <div class="modal-content">
+            <h3 id="employee-modal-title">Thêm nhân viên</h3>
+            <form id="employee-form" onsubmit="handleEmployeeFormSubmit(event)">
+                <input type="hidden" id="manv">
+                <label>Họ tên:</label>
+                <input type="text" id="hoten" required>
+                <label>Giới tính:</label>
+                <select id="gt">
+                    <option value="Nam">Nam</option>
+                    <option value="Nữ">Nữ</option>
+                    <option value="Khác">Khác</option>
+                </select>
+                <label>Ngày sinh:</label>
+                <input type="date" id="ns">
+                <label>Ngày vào làm:</label>
+                <input type="date" id="ngayvl">
+                <button type="submit">Lưu lại</button>
+                <button type="button" onclick="closeModal('employee-modal')">Hủy</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="product-modal" class="modal">
+        <div class="modal-content">
+            <h3 id="product-modal-title">Thêm thuốc</h3>
+            <form id="product-form" onsubmit="handleProductFormSubmit(event)">
+                <input type="hidden" id="masp">
+                <label>Tên thuốc:</label>
+                <input type="text" id="tensp" required>
+                <label>Giá bán:</label>
+                <input type="number" id="giaban" required>
+                <label>Danh mục:</label>
+                <select id="madm">
+                    </select>
+                <label>Đơn vị tính:</label>
+                <select id="madv">
+                    </select>
+                <button type="submit">Lưu lại</button>
+                <button type="button" onclick="closeModal('product-modal')">Hủy</button>
+            </form>
+        </div>
+    </div>
+
+
+    <script>
+        // Địa chỉ API của bạn TRỎ VÀO THƯ MỤC API MỚI
+        // !! QUAN TRỌNG: Thay 'ten-thu-muc-cua-ban' bằng tên thư mục thật của bạn !!
+        const API_BASE_URL = 'http://localhost/qlthuocankhangca1/api/';
+        
+        // Biến toàn cục để lưu giỏ hàng POS
+        let posCart = [];
+
+        // --- 1. ĐIỀU HƯỚNG GIAO DIỆN ---
+        function showUI(uiId, navElement) {
+            // Ẩn tất cả section
+            document.querySelectorAll('.ui-section').forEach(section => {
+                section.style.display = 'none';
+            });
+            // Hiển thị section được chọn
+            document.getElementById(uiId).style.display = 'block';
+
+            // Cập nhật trạng thái 'active' trên nav
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+            });
+            if (navElement) {
+                navElement.classList.add('active');
+            }
+
+            // Tải dữ liệu tương ứng khi chuyển UI
+            switch (uiId) {
+                case 'ui-home':
+                    loadDashboard();
+                    break;
+                case 'ui-pos':
+                    loadProductsForPOS('');
+                    loadEmployeesForPOS();
+                    break;
+                case 'ui-products':
+                    loadProducts();
+                    break;
+                case 'ui-employees':
+                    loadEmployees();
+                    break;
+                case 'ui-orders':
+                    loadOrderHistory();
+                    break;
+                 
+            }
+        }
+
+        // --- 2. XỬ LÝ MODAL (FORM) ---
+        function openModal(modalId) {
+            document.getElementById(modalId).classList.add('active');
+        }
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        // --- 3. TẢI DỮ LIỆU TỪ API (ĐÃ CẬP NHẬT URL) ---
+
+        // GD 1: Trang chủ
+        async function loadDashboard() {
+            try {
+                const res = await fetch(`${API_BASE_URL}get_dashboard_stats.php`);
+                const result = await res.json();
+                if (result.success) {
+                    document.getElementById('stat-revenue').innerText = `${result.data.revenue_today.toLocaleString('vi-VN')} đ`;
+                    document.getElementById('stat-orders').innerText = result.data.orders_today;
+                    document.getElementById('stat-products').innerText = result.data.total_products;
+                }
+            } catch (error) {
+                console.error("Lỗi loadDashboard:", error);
+            }
+        }
+       // GD 2: Tải nhân viên cho POS
+async function loadEmployeesForPOS() {
+    try {
+        const res = await fetch(`${API_BASE_URL}get_employees.php`);
+        const result = await res.json();
+        const select = document.getElementById('pos-select-nhanvien');
+        select.innerHTML = '<option value="">-- Chọn nhân viên --</option>'; // Xóa chữ "đang tải"
+        if (result.success) {
+            result.data.forEach(nv => {
+                select.innerHTML += `<option value="${nv.manv}">${nv.hoten}</option>`;
+            });
+        }
+    } catch (error) {
+        console.error("Lỗi loadEmployeesForPOS:", error);
+        document.getElementById('pos-select-nhanvien').innerHTML = '<option value="">Lỗi tải NV</option>';
+    }
+}
+
+        // GD 3: Quản lý thuốc
+        async function loadProducts() {
+            try {
+                const res = await fetch(`${API_BASE_URL}get_products.php`);
+                const result = await res.json();
+                const tbody = document.getElementById('products-tbody');
+                tbody.innerHTML = '';
+                if (result.success) {
+                    result.data.forEach(sp => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${sp.masp}</td>
+                                <td>${sp.tensp}</td>
+                                <td>${sp.tendm || 'N/A'}</td>
+                                <td>${(sp.giaban ? parseFloat(sp.giaban) : 0).toLocaleString('vi-VN')} đ</td>
+                                <td>
+                                    <button class="btn-edit" onclick='openProductModal(${JSON.stringify(sp)})'>Sửa</button>
+                                    <button class="btn-delete" onclick='deleteProduct(${sp.masp})'>Xóa</button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                }
+            } catch (error) {
+                console.error("Lỗi loadProducts:", error);
+            }
+        }
+        
+        // GD 2: POS (Tìm kiếm)
+        async function loadProductsForPOS(query) {
+             try {
+                const res = await fetch(`${API_BASE_URL}get_products.php?q=${encodeURIComponent(query)}`);
+                const result = await res.json();
+                const tbody = document.getElementById('pos-search-tbody');
+                tbody.innerHTML = '<tr><td colspan="3">Đang tải...</td></tr>';
+                if (result.success) {
+                    tbody.innerHTML = '';
+                    result.data.forEach(sp => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${sp.tensp}</td>
+                                <td>${(sp.giaban ? parseFloat(sp.giaban) : 0).toLocaleString('vi-VN')} đ</td>
+                                <td>
+                                    <button onclick='addToCart(${JSON.stringify(sp)})'>+ Thêm</button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                    if (result.data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="3">Không tìm thấy sản phẩm.</td></tr>';
+                    }
+                }
+            } catch (error) {
+                console.error("Lỗi loadProductsForPOS:", error);
+                document.getElementById('pos-search-tbody').innerHTML = '<tr><td colspan="3">Lỗi tải sản phẩm.</td></tr>';
+            }
+        }
+        
+        // GD 4: Quản lý nhân viên
+        async function loadEmployees() {
+            try {
+                const res = await fetch(`${API_BASE_URL}get_employees.php`);
+                const result = await res.json();
+                const tbody = document.getElementById('employees-tbody');
+                tbody.innerHTML = '';
+                if (result.success) {
+                    result.data.forEach(nv => {
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${nv.manv}</td>
+                                <td>${nv.hoten}</td>
+                                <td>${nv.gt}</td>
+                                <td>${nv.ns}</td>
+                                <td>${nv.ngayvl}</td>
+                                <td>
+                                    <button class="btn-edit" onclick='openEmployeeModal(${JSON.stringify(nv)})'>Sửa</button>
+                                    <button class="btn-delete" onclick='deleteEmployee(${nv.manv})'>Xóa</button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                }
+            } catch (error) {
+                console.error("Lỗi loadEmployees:", error);
+            }
+        }
+        
+        // GD 5: Lịch sử đơn hàng
+        async function loadOrderHistory() {
+            try {
+                const res = await fetch(`${API_BASE_URL}get_order_history.php`);
+                const result = await res.json();
+                const tbody = document.getElementById('orders-tbody');
+                tbody.innerHTML = '';
+                if (result.success) {
+                    result.data.forEach(dh => {
+                       tbody.innerHTML += `
+                    <tr>
+                        <td>#${dh.sodh}</td>
+                        <td>${dh.ngaytao}</td>
+                        <td>${dh.hoten || 'N/A'}</td>
+                        <td>${(dh.tongtien ? parseFloat(dh.tongtien) : 0).toLocaleString('vi-VN')} đ</td>
+                    </tr>
+                `;
+                    });
+                }
+            } catch (error) {
+                console.error("Lỗi loadOrderHistory:", error);
+            }
+        }
+        
+        // Tải Danh mục & ĐVT cho Form
+        async function loadCategoriesAndUnits() {
+            try {
+                const res = await fetch(`${API_BASE_URL}get_categories_and_units.php`);
+                const result = await res.json();
+                if (result.success) {
+                    const madmSelect = document.getElementById('madm');
+                    const madvSelect = document.getElementById('madv');
+                    madmSelect.innerHTML = '<option value="">-- Chọn danh mục --</option>';
+                    madvSelect.innerHTML = '<option value="">-- Chọn ĐVT --</option>';
+                    
+                    result.data.categories.forEach(cat => {
+                        madmSelect.innerHTML += `<option value="${cat.madm}">${cat.tendm}</option>`;
+                    });
+                    result.data.units.forEach(unit => {
+                        madvSelect.innerHTML += `<option value="${unit.madv}">${unit.tendv}</option>`;
+                    });
+                }
+            } catch (error) {
+                console.error("Lỗi loadCategoriesAndUnits:", error);
+            }
+        }
+
+        // --- 4. XỬ LÝ FORM VÀ POS ---
+
+        // GD 2: POS (Giỏ hàng)
+        document.getElementById('pos-search').addEventListener('input', (e) => {
+            loadProductsForPOS(e.target.value);
+        });
+
+        function addToCart(product) {
+            const existingItem = posCart.find(item => item.masp === product.masp);
+            const productPrice = product.giaban ? parseFloat(product.giaban) : 0;
+            
+            if (existingItem) {
+                existingItem.sl++;
+            } else {
+                posCart.push({
+                    masp: product.masp,
+                    tensp: product.tensp,
+                    gia: productPrice, // Lấy giá bán tại thời điểm thêm
+                    sl: 1
+                });
+            }
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const tbody = document.getElementById('pos-cart-tbody');
+            tbody.innerHTML = '';
+            let total = 0;
+            posCart.forEach(item => {
+                const itemTotal = item.sl * item.gia;
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${item.tensp}</td>
+                        <td>${item.sl}</td>
+                        <td>${itemTotal.toLocaleString('vi-VN')}</td>
+                    </tr>
+                `;
+                total += itemTotal;
+            });
+            document.getElementById('pos-total').innerText = total.toLocaleString('vi-VN');
+        }
+
+        async function submitOrder() {
+            if (posCart.length === 0) {
+                alert('Vui lòng thêm sản phẩm vào đơn hàng');
+                return;
+            }
+           // Lấy nhân viên từ ô chọn
+    const selectedManv = document.getElementById('pos-select-nhanvien').value;
+    if (!selectedManv) {
+        alert('Vui lòng chọn nhân viên tạo đơn');
+        return;
+    }
+
+    // Dữ liệu gửi lên API (đã lấy manv từ select)
+    const orderData = { 
+        manv: parseInt(selectedManv, 10), // Chuyển sang số
+        giamgia: 0, // Bạn có thể thêm ô nhập giảm giá nếu muốn
+        items: posCart 
+    };
+
+            try {
+                const res = await fetch(`${API_BASE_URL}create_order.php`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(orderData)
+                });
+                const result = await res.json();
+                
+                alert(result.message);
+                
+                if (result.success) {
+                    posCart = []; // Xóa giỏ hàng
+                    updateCartUI();
+                    // Chuyển sang tab xem đơn hàng
+                    showUI('ui-orders', document.querySelector('a[href="#orders"]'));
+                }
+            } catch (error) {
+                console.error("Lỗi submitOrder:", error);
+                alert('Lỗi: Không thể kết nối đến máy chủ để tạo đơn hàng.');
+            }
+        }
+
+        // GD 4: Form nhân viên
+        function openEmployeeModal(nv) {
+            const form = document.getElementById('employee-form');
+            if (nv) { // Sửa
+                document.getElementById('employee-modal-title').innerText = 'Sửa nhân viên';
+                form.manv.value = nv.manv;
+                form.hoten.value = nv.hoten;
+                form.gt.value = nv.gt;
+                form.ns.value = nv.ns;
+                form.ngayvl.value = nv.ngayvl;
+            } else { // Thêm
+                document.getElementById('employee-modal-title').innerText = 'Thêm nhân viên';
+                form.reset();
+                form.manv.value = ''; // Đảm bảo manv là rỗng
+            }
+            openModal('employee-modal');
+        }
+        
+        async function handleEmployeeFormSubmit(event) {
+            event.preventDefault();
+            const form = event.target;
+            const data = {
+                manv: form.manv.value,
+                hoten: form.hoten.value,
+                gt: form.gt.value,
+                ns: form.ns.value,
+                ngayvl: form.ngayvl.value
+            };
+            
+            try {
+                const res = await fetch(`${API_BASE_URL}save_employee.php`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await res.json();
+                alert(result.message);
+                
+                if (result.success) {
+                    closeModal('employee-modal');
+                    loadEmployees(); // Tải lại danh sách
+                }
+            } catch (error) {
+                console.error("Lỗi handleEmployeeFormSubmit:", error);
+                alert('Lỗi: Không thể lưu nhân viên.');
+            }
+        }
+        
+        // GD 3: Form sản phẩm
+        function openProductModal(sp) {
+            const form = document.getElementById('product-form');
+            if (sp) { // Sửa
+                document.getElementById('product-modal-title').innerText = 'Sửa thuốc';
+                form.masp.value = sp.masp;
+                form.tensp.value = sp.tensp;
+                form.giaban.value = sp.giaban;
+                // Cần đợi 1 chút để DOM cập nhật dropdown
+                setTimeout(() => {
+                    form.madm.value = sp.madm || '';
+                    form.madv.value = sp.madv || '';
+                }, 100);
+            } else { // Thêm
+                document.getElementById('product-modal-title').innerText = 'Thêm thuốc';
+                form.reset();
+                form.masp.value = ''; // Đảm bảo masp là rỗng
+            }
+            openModal('product-modal');
+        }
+
+        async function handleProductFormSubmit(event) {
+            event.preventDefault();
+            const form = event.target;
+            const data = {
+                masp: form.masp.value,
+                tensp: form.tensp.value,
+                giaban: form.giaban.value,
+                madm: form.madm.value,
+                madv: form.madv.value
+            };
+            
+            try {
+                const res = await fetch(`${API_BASE_URL}save_product.php`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await res.json();
+                alert(result.message);
+                
+                if (result.success) {
+                    closeModal('product-modal');
+                    loadProducts(); // Tải lại danh sách
+                }
+            } catch (error) {
+                console.error("Lỗi handleProductFormSubmit:", error);
+                alert('Lỗi: Không thể lưu sản phẩm.');
+            }
+        }
+        
+        // (Giả lập) Hàm xóa
+        function deleteEmployee(id) {
+            if (confirm(`Bạn có chắc muốn xóa nhân viên ${id}? (Chức năng này chưa được cài đặt API)`)) {
+                // TODO: Gọi API delete_employee.php?id=...
+            }
+        }
+        function deleteProduct(id) {
+            if (confirm(`Bạn có chắc muốn xóa sản phẩm ${id}? (Chức năng này chưa được cài đặt API)`)) {
+                // TODO: Gọi API delete_product.php?id=...
+            }
+        }
+
+
+        // --- 5. KHỞI CHẠY LẦN ĐẦU ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDashboard(); // Tải dashboard khi mở trang
+            loadCategoriesAndUnits(); // Tải sẵn danh mục/đvt cho các form
+        });
+    </script>
+
+</body>
+</html>
